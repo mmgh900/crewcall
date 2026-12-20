@@ -12,7 +12,7 @@
       "source": "./plugins/crewcall",
       "description": "Know what your Claude Code sessions did, decided, and need from you: a brief from shared work logs, with no model, and live standups you can talk in when you want to decide something together.",
       "category": "productivity",
-      "version": "0.2.0"
+      "version": "0.3.0"
     }
   ]
 }
