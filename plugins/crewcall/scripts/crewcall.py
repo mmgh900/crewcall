@@ -229,6 +229,7 @@ def main():
     p.add_argument("--all", action="store_true", help="everything on file")
     p.add_argument("--team", help="one team, in full")
     p.add_argument("--keep", action="store_true", help="don't move your last-seen mark")
+    p.add_argument("--json", action="store_true", help="print the brief as JSON")
     p.set_defaults(run=brief)
 
     p = sub.add_parser("init", help="set up the company")

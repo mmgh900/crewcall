@@ -32,6 +32,25 @@ class Brief(Company):
         self.assertLess(web.index("Waiting on Sam"), web.index("Decided"))
         self.assertLess(web.index("Decided"), web.index("Done"))
 
+    def test_json_groups_the_same_sections_and_respects_the_mark(self):
+        self.cli("log", "--as", "Grace", "Decided: ship Friday")
+        self.cli("log", "--as", "Grace", "Waiting on Sam: approve the date")
+        self.cli("log", "--as", "Otto", "fixed café menu")
+        self.cli("post", "--as", "Linus", "API ready")
+        self.minutes(time.strftime("%Y-%m-%d-%H%M") + ".md", "## Tasks\n- Otto: check menu\n")
+        data = json.loads(self.cli("brief", "--json", "--keep").stdout)
+        self.assertEqual(data["owner"], "Sam")
+        teams = {t["team"]: t for t in data["teams"]}
+        web = teams["web"]
+        self.assertEqual(web["waiting"][0]["text"], "approve the date")
+        self.assertEqual(web["decided"][0]["text"], "ship Friday")
+        self.assertEqual(web["tasks"][0]["text"], "Otto: check menu")
+        self.assertEqual(web["done"][0]["text"], "fixed café menu")
+        self.assertEqual(teams["api"]["posted"][0]["who"], "Linus")
+        self.assertEqual(json.loads(self.cli("brief", "--json", "--team", "Web").stdout)["teams"], [web])
+        self.assertEqual(json.loads(self.cli("brief", "--json").stdout)["teams"], data["teams"])
+        self.assertNotIn("fixed café menu", self.cli("brief").stdout)
+
     def test_the_next_brief_starts_where_the_last_one_ended(self):
         self.cli("log", "--as", "Otto", "first thing")
         self.assertIn("first thing", self.cli("brief").stdout)

@@ -118,6 +118,8 @@ The [getting started guide](docs/getting-started.md) walks through the first day
 
 From a terminal, `~/.crewcall/crewcall brief` prints the brief. `--since 2h`, `--all` and `--team web` look at other windows without moving your last-seen mark.
 
+Use `crewcall brief --json --keep` to poll from a status line. The JSON includes the owner, start time (`since`), quiet team names (`quiet`) and a `teams` array. Each team has its ID (`team`), name, lead and full lists of `waiting`, `decided`, `tasks`, `done` and `posted` items. Each item has `who`, `text` and `time` (Unix seconds or `null` for undated report items). Without `--keep`, the usual last-seen rules apply.
+
 You can also just say it: "catch me up", or "let's have a standup with Grace and Linus".
 
 ## Sound is optional

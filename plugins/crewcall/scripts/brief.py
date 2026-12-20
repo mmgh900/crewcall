@@ -127,7 +127,7 @@ def key(e):
     return hashlib.sha1(f"{e['t']}|{e['who']}|{e['kind']}|{e['text']}".encode()).hexdigest()[:12]
 
 
-def brief(config, since, now=None, team=None, full=False, shown=()):
+def brief(config, since, now=None, team=None, full=False, shown=(), as_json=False):
     """the text of the brief, and the keys of what it showed from its last minute.
 
     Stamps keep only the minute, so the minute of the last brief is read again, and `shown` (what that brief already
@@ -154,15 +154,27 @@ def brief(config, since, now=None, team=None, full=False, shown=()):
     news = [e for e in events if e["kind"] != "waiting"]  # an open question is counted under waiting
     count = f"{len(news)} new" if news else "nothing new"
     out = [f"{head} · {count} · {len(waiting)} waiting on {owner}"]
+    def item(e):
+        return {"who": e["who"], "text": e["text"], "time": e["t"] or None}
+
+    groups = []
     for k in order:
         block = teams[k]
         lead = next((c["name"] for c in C.cards() if c.get("team") == k and c.get("role") in ("hub", "lead")), "")
-        out += ["", (C.team_name(config, k) if k else "Not on the crew") + (f" · {lead}" if lead else "")]
-        if block["waiting"]:
+        name = C.team_name(config, k) if k else "Not on the crew"
+        if as_json:
+            group = {"team": k, "name": name, "lead": lead, "waiting": [item(w) for w in block["waiting"]]}
+            groups.append(group)
+        else:
+            out += ["", name + (f" · {lead}" if lead else "")]
+        if not as_json and block["waiting"]:
             out.append(f"  Waiting on {owner}")
             out += [f"  - {w['text']}" + (f" ({w['who']}, {short_time(w['t'], now)})" if w["who"] else "") for w in block["waiting"]]
         for kind, label in (("decided", "Decided"), ("task", "Tasks"), ("did", "Done"), ("post", "Posted")):
             rows = sorted([e for e in block["events"] if e["kind"] == kind], key=lambda e: (-e["t"], -e["seq"]))
+            if as_json:
+                group[label.lower()] = [item(e) for e in rows]
+                continue
             if not rows:
                 continue
             out.append(f"  {label}")
@@ -171,6 +183,8 @@ def brief(config, since, now=None, team=None, full=False, shown=()):
             if len(rows) > len(shown):
                 out.append(f"  - and {len(rows) - len(shown)} more: crewcall brief " + (f"--team {k}" if k else "--all"))
     quiet = [C.team_name(config, t["id"]) for t in config["teams"] if t["id"] not in teams and not team]
+    if as_json:
+        return json.dumps({"owner": owner, "since": since, "teams": groups, "quiet": quiet}, ensure_ascii=False) + "\n", tail
     if quiet:
         out += ["", "Quiet: " + ", ".join(quiet) + "."]
     return "\n".join(out) + "\n", tail
@@ -212,7 +226,7 @@ def command(config, a):
     if not (a.all or a.since):
         seen, shown = last_seen(config)
         since = seen if seen else now - FIRST_DAY
-    text, tail = brief(config, since, now, team, full=bool(team) or a.all, shown=set(shown))
+    text, tail = brief(config, since, now, team, full=bool(team) or a.all, shown=set(shown), as_json=a.json)
     print(text, end="")
     if not (a.all or a.since or a.team or a.keep):
         same_minute = seen and seen - seen % 60 == now - now % 60
