@@ -13,6 +13,8 @@
   crewcall voice     install or check the natural local voices (Apple silicon)
   crewcall demo      watch a pretend standup, no sessions needed
   crewcall doctor    check the setup
+  crewcall install   give Codex or Gemini CLI the hooks (crewcall uninstall takes them out)
+  crewcall instructions   the lines to add to AGENTS.md for any other coding agent
 
 crewcall <command> --help shows the options."""
 import argparse, json, os, re, shutil, sys, time
@@ -136,6 +138,11 @@ def join(a):
             card[k] = getattr(a, k).strip()
     if a.alias:
         card["aliases"] = a.alias
+    if a.agent:
+        if a.agent.lower() == "claude":
+            card.pop("agent", None)
+        else:
+            card["agent"] = a.agent.lower()
     card["svg"] = C.face(card["name"], role)
     C.save_card(card)
     C.write(C.path("TEAM-MAP.md"), C.team_map(config))
@@ -190,6 +197,17 @@ def voice(a):
     sys.exit(voices.command(a.action))
 
 
+def agent_name(text):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", text.lower()):
+        raise argparse.ArgumentTypeError("one word, like codex or gemini")
+    return text.lower()
+
+
+def setup_agent(a):
+    import install
+    install.command_line(a)
+
+
 def doctor(a):
     import voices
     ok = True
@@ -209,6 +227,9 @@ def doctor(a):
                 line(False, f"folder {f}", "It doesn't exist.")
         people = C.cards()
         line(True, f"{len(people)} on the crew" + (f", hub {C.hub_of(people)['name']}" if C.hub_of(people) else ", no hub yet"))
+        others = sorted({c["agent"] for c in people if c.get("agent")})
+        if others:
+            print("--   also on the crew: sessions in " + ", ".join(others))
         line(os.path.exists(C.CLI), f"command {C.RUN}", "Start a Claude Code session in one of the folders; it writes the command.")
     print("--   " + voices.describe())
     print("--   ffmpeg " + ("found: meetings can be recorded" if shutil.which("ffmpeg") else "not found: only needed to record meetings"))
@@ -218,6 +239,9 @@ def doctor(a):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "hook":  # before argparse: a usage error would exit 2, which some agents read as "keep going"
+        import hook
+        return hook.run(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "room":
         import room_client
         return room_client.main(sys.argv[2:])
@@ -251,6 +275,7 @@ def main():
     p.add_argument("--emoji")
     p.add_argument("--voice", help="a voice for meetings; picked for you when left out")
     p.add_argument("--alias", action="append", default=[], help="another spelling people may use for you (repeatable)")
+    p.add_argument("--agent", type=agent_name, help="the coding agent this session runs in, when it isn't Claude Code: codex, gemini, cursor, ...")
     p.set_defaults(run=join)
 
     p = sub.add_parser("retire", help="take someone off the crew")
@@ -289,6 +314,14 @@ def main():
     p.set_defaults(run=demo)
 
     sub.add_parser("doctor", help="check the setup").set_defaults(run=doctor)
+
+    for name, text in (("install", "give Codex or Gemini CLI Crewcall's hooks and instructions"), ("uninstall", "take them out again")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("agent", choices=["codex", "gemini"])
+        p.set_defaults(run=setup_agent, action=name)
+    p = sub.add_parser("instructions", help="print the Crewcall section for AGENTS.md or another agent's instructions file")
+    p.add_argument("--agent", type=agent_name, help="put --agent <name> in the join command it shows")
+    p.set_defaults(run=setup_agent, action="instructions")
 
     a = ap.parse_args()
     if not a.command:
