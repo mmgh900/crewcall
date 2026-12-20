@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Crewcall's Claude Code hooks: hook.py session-start|prompt|subagent-start|after-bash|stop, hook JSON on stdin.
+"""Crewcall's hooks: hook.py session-start|prompt|subagent-start|after-bash|stop [--agent claude|codex|gemini], hook JSON on stdin.
 
 They do nothing until a company is set up, and nothing for sessions outside its folders. They fail open: an error here
 never blocks a session (set CREWCALL_DEBUG=1 to write errors to .state/errors.log). CREWCALL_OFF=1 turns them off."""
 import hashlib, json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agents
 import crewlib as C
 
+AGENT = agents.get("claude")  # which agent called: hook.py <event> --agent codex
+SAID = []  # what the hook says, in order; the agent's adapter writes it out at the end
 BOARD_CAP, MAP_CAP, CHANNEL_LINES = 6000, 5000, 12
 
 
@@ -15,12 +18,16 @@ def state_path(sid):
     return C.path(".state", f"{sid}.json")
 
 
+def say(text):
+    SAID.append(("text", text))
+
+
 def context(event, text):
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
+    SAID.append(("context", event, text))
 
 
 def block(reason):
-    print(json.dumps({"decision": "block", "reason": reason}))
+    SAID.append(("block", reason))
 
 
 def asked_to_join(config, prompt):
@@ -35,18 +42,23 @@ def asked_to_join(config, prompt):
 def join_text(config, sid):
     hub = C.hub_of(C.cards())
     teams = ", ".join(f"{t['id']} ({t.get('does') or t.get('name') or ''})" for t in config["teams"]) or "none yet"
-    return (f"{config['owner']['name']} runs their Claude Code sessions in this folder as a small company, {config['company']}, with the Crewcall plugin. "
+    return (f"{config['owner']['name']} runs their {AGENT.crew} in this folder as a small company, {config['company']}, with the Crewcall plugin. "
             f"If {config['owner']['name']} just asked this session to join the crew, join first, then do what you were asked; if not, ignore this:\n"
-            f"{C.RUN} join --session {sid} --name <one first name nobody has> --team <team> --role <lead|engineer> --lead <your lead's name, if you are an engineer> "
+            f"{C.RUN} join --session {sid}{flag()} --name <one first name nobody has> --team <team> --role <lead|engineer> --lead <your lead's name, if you are an engineer> "
             f"--emoji <one emoji> --task \"<what you work on, a few words>\"\n"
             f"Teams: {teams}. " + (f"The hub is {hub['name']}." if hub else "There is no hub yet: if this session coordinates the others, join with --team hub --role hub.")
             + f" Pick the team your task belongs to; be an engineer unless {config['owner']['name']} or the hub made you a lead. The command prints your session title: set it if you have a tool for that. "
               f"How the company works: {C.path('HANDBOOK.md')}.")
 
 
+def flag():
+    """Claude Code is the default; other agents say who they are when they join"""
+    return "" if AGENT.name == "claude" else f" --agent {AGENT.name}"
+
+
 def hint(config, sid):
-    return (f"Crewcall: {config['owner']['name']} keeps a crew of Claude Code sessions in this folder ({config['company']}). This session isn't on it "
-            f"and doesn't need to be; carry on as usual. Only if {config['owner']['name']} asks you to join the crew: {C.RUN} join --session {sid} "
+    return (f"Crewcall: {config['owner']['name']} keeps a crew of {AGENT.crew} in this folder ({config['company']}). This session isn't on it "
+            f"and doesn't need to be; carry on as usual. Only if {config['owner']['name']} asks you to join the crew: {C.RUN} join --session {sid}{flag()} "
             f"(the full command comes when they ask).")
 
 
@@ -70,7 +82,7 @@ def session_start(config, inp, sid, card, st):
     if board.strip():
         out.append(once(st, "BOARD.md", board, source))
     out.append(once(st, "TEAM-MAP.md", C.team_map(config)[:MAP_CAP], source))
-    print("\n\n".join(out))
+    say("\n\n".join(out))
 
 
 def new_posts(st, card):
@@ -92,25 +104,25 @@ def prompt(config, inp, sid, card, st):
     st["turn"] = time.time()
     if not card:
         if asked_to_join(config, inp.get("prompt")):
-            print(join_text(config, sid))
+            say(join_text(config, sid))
         elif config["rules"]["joinHint"] and not st.get("hinted"):
-            print(hint(config, sid))
+            say(hint(config, sid))
         st["hinted"] = True
         return
     out = [st.pop("note", "")]
     out.append(new_posts(st, card))
     out = [o for o in out if o]
     if out:
-        print("\n\n".join(out))
+        say("\n\n".join(out))
     m = C.live_meeting()
     if m and card["name"] in m["invited"] + m["participants"] and card["name"] not in m["removed"]:
-        print(f"📞 {config['owner']['name']}'s standup is live. Finish what this prompt needs quickly and end your turn; the hook then brings you into the meeting.")
+        say(f"📞 {config['owner']['name']}'s standup is live. Finish what this prompt needs quickly and end your turn; the hook then brings you into the meeting.")
 
 
 def subagent_start(config, inp, sid, card, st):
     if not card:
         return
-    context("SubagentStart", f"You work inside {config['company']}, a small company of Claude Code sessions. This is who is in it, in case a name comes up. "
+    context("SubagentStart", f"You work inside {config['company']}, a small company of {AGENT.crew}. This is who is in it, in case a name comes up. "
                              f"You are a helper, not a member: don't join, log or post.\n\n{C.team_map(config)[:MAP_CAP]}")
 
 
@@ -291,13 +303,19 @@ def stop(config, inp, sid, card, st):
 EVENTS = {"session-start": session_start, "prompt": prompt, "subagent-start": subagent_start, "after-bash": after_bash, "stop": stop}
 
 
-def main():
-    if os.environ.get("CREWCALL_OFF") or len(sys.argv) < 2:
+def main(argv=None):
+    global AGENT
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--agent" in argv:
+        i = argv.index("--agent")
+        AGENT = agents.get(argv[i + 1] if i + 1 < len(argv) else "")
+        del argv[i:i + 2]
+    if os.environ.get("CREWCALL_OFF") or not argv or not AGENT or argv[0] not in EVENTS:
         return
     config = C.load_config()
     if not config:
         return
-    inp = json.load(sys.stdin)
+    inp = AGENT.read(json.load(sys.stdin))
     sid = C.safe_id(inp.get("session_id", ""))
     if not sid or not C.in_scope(config, inp.get("cwd", "")):
         return
@@ -305,16 +323,24 @@ def main():
     if card:
         os.utime(C.path("crew", f"{sid}.json"))
     st = C.load_json(state_path(sid)) or {}
-    EVENTS[sys.argv[1]](config, inp, sid, card, st)
+    try:
+        EVENTS[argv[0]](config, inp, sid, card, st)
+    finally:
+        AGENT.write(argv[0], SAID)
     C.write(state_path(sid), json.dumps(st))
 
 
-if __name__ == "__main__":
+def run(argv=None):
+    """fails open: an error here never blocks a session"""
     try:
-        main()
+        main(argv)
     except Exception as e:
         if os.environ.get("CREWCALL_DEBUG"):
             try:
                 C.append_line(C.path(".state", "errors.log"), f"{C.stamp()} {sys.argv[1:]} {type(e).__name__}: {e}")
             except OSError:
                 pass
+
+
+if __name__ == "__main__":
+    run()
