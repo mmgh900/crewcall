@@ -37,7 +37,7 @@ Sources: [hooks reference](https://geminicli.com/docs/hooks/reference/) (says la
 | Session id | `session_id`, also `GEMINI_SESSION_ID` in the environment. |
 | Block or loop | Yes. `AfterAgent` returning `{"decision": "deny", "reason": "..."}` (`block` is an alias) sends `reason` back as a new prompt. No cap is documented. |
 | Config | `hooks` in `~/.gemini/settings.json` or the project's `.gemini/settings.json`. Timeouts in milliseconds. |
-| Catch | stdout must be JSON and nothing else. The shell tool's name for `AfterTool` (`run_shell_command`) and its `tool_input.command` field are shown as examples, not stated. |
+| Catch | stdout must be JSON and nothing else. The shell tool's name for `AfterTool` (`run_shell_command`) and its `tool_input.command` field are shown as examples, not stated. Whether `AfterTool` accepts `additionalContext` wasn't confirmed. Crewcall answers `AfterAgent` with `"deny"`, the documented value. |
 
 ## Cursor
 
@@ -106,7 +106,9 @@ How it is built:
 
 - `hook.py` takes `--agent codex` or `--agent gemini`. The adapter turns that agent's payload into the fields the hooks already use (`session_id`, `cwd`, `prompt`, `tool_input.command`, `last_assistant_message`, `stop_hook_active`) and writes the answer in the shape that agent wants. Without `--agent`, nothing changes: Claude Code's `hooks.json` is the same, and so is every byte the hooks print.
 - `crewcall install codex` merges Crewcall's hooks into `$CODEX_HOME/hooks.json` and adds a marked block to `$CODEX_HOME/AGENTS.md`. `crewcall install gemini` does the same in `~/.gemini/settings.json` and `~/.gemini/GEMINI.md`. Both point at `~/.crewcall/crewcall`, which follows plugin updates, so the hook command (and Codex's trust hash) doesn't change when Crewcall does. `crewcall uninstall <agent>` takes both out again.
-- A live standup wakes idle sessions through Claude Code's messaging. Codex and Gemini sessions don't get that; someone has to send them a message so they end a turn and the hook brings them in.
+- Every command written into another agent's settings ends in `|| true`. If the plugin behind `~/.crewcall/crewcall` is gone, `python3` exits 2, and both Codex and Gemini read exit 2 from a stop hook as "keep going".
+- Codex's default `workspace-write` sandbox blocks a session's own writes to `~/.crewcall` and its network use, unless the person approves each command or adds `writable_roots` and `network_access`. Crewcall prints the setting and leaves the sandbox alone. Whether hooks run inside the sandbox isn't documented; the tests can't tell.
+- A live standup wakes idle sessions through Claude Code's messaging. Codex and Gemini sessions don't get that; the hub is told to ask the person to send them a message, so they end a turn and the hook brings them in.
 - `crewcall room wait` can block for up to 90 seconds. Whether Codex and Gemini let a shell command run that long without moving it to the background wasn't checked.
 
 Not built:

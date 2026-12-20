@@ -77,6 +77,9 @@ class Hooks(Company):
         self.go_live("Ada", "Vera")
         told = json.loads(self.hook("after-bash", "c1", agent="codex", tool_name="Bash", tool_input={"command": "ls"}))
         self.assertIn("standup just started", told["hookSpecificOutput"]["additionalContext"])
+        hub = json.loads(self.hook("stop", "s1"))["reason"]
+        self.assertIn("Vera runs in another coding agent that can't be woken from here", hub)
+        self.assertNotIn("haven't come in yet (Vera", hub, "the hub isn't told to message a Codex session")
         stop = json.loads(self.hook("stop", "c1", agent="codex", last_assistant_message="ok"))
         self.assertEqual(stop["decision"], "block")
         self.assertIn("room wait --as Vera", stop["reason"])
@@ -133,6 +136,7 @@ class Install(Company):
         self.found()
         out = self.cli("install", "codex").stdout
         self.assertIn("/hooks", out)
+        self.assertIn("writable_roots", out)
         self.cli("install", "codex")
         hooks = self.read_json(self.codex, "hooks.json")
         self.assertEqual(hooks["other"], 1)
@@ -156,6 +160,21 @@ class Install(Company):
         self.cli("uninstall", "codex")
         self.assertEqual(self.read_json(self.codex, "hooks.json"), theirs)
         self.assertEqual(self.text_at(self.codex, "AGENTS.md"), "# My rules\n\nBe brief.\n")
+
+    def test_a_missing_crewcall_never_keeps_the_agent_going(self):
+        self.found()
+        self.cli("install", "codex")
+        command = self.read_json(self.codex, "hooks.json")["hooks"]["Stop"][0]["hooks"][0]["command"]
+        with open(os.path.join(self.home, "crewcall"), "w") as fh:
+            fh.write('#!/bin/sh\nexec python3 "/nowhere/crewcall.py" "$@"\n')
+        r = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True, env=self.env)
+        self.assertEqual((r.returncode, r.stdout), (0, ""), "exit 2 would read as 'continue' to Codex and Gemini")
+
+    def test_uninstall_without_install_writes_nothing(self):
+        self.cli("uninstall", "codex")
+        self.cli("uninstall", "gemini")
+        self.assertEqual(os.listdir(self.codex), [])
+        self.assertFalse(os.path.exists(os.path.join(self.user, ".gemini")))
 
     def test_codex_install_warns_about_an_override_file(self):
         with open(os.path.join(self.codex, "AGENTS.override.md"), "w") as fh:

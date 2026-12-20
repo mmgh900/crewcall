@@ -29,13 +29,14 @@ TARGETS = {
 
 
 def command(agent, event):
-    return f"{shlex.quote(C.CLI)} hook {event} --agent {agent}"
+    # always exit 0: if the launcher's target is gone, python3 exits 2, which Codex and Gemini read as "keep going"
+    return f"{shlex.quote(C.CLI)} hook {event} --agent {agent} || true"
 
 
 def ours(entry):
     """a hook group Crewcall wrote: every command in it is `.../crewcall hook <event> --agent <name>`"""
     hooks = entry.get("hooks") if isinstance(entry, dict) else None
-    return bool(hooks) and all(isinstance(h, dict) and re.search(r"crewcall'? hook [a-z-]+ --agent \w+$", str(h.get("command", ""))) for h in hooks)
+    return bool(hooks) and all(isinstance(h, dict) and re.search(r"crewcall'? hook [a-z-]+ --agent \w+(?: \|\| true)?$", str(h.get("command", ""))) for h in hooks)
 
 
 def instructions(agent=None):
@@ -87,6 +88,8 @@ def backup(p):
 def set_hooks(agent, add):
     t, where = TARGETS[agent], home(agent)
     p = os.path.join(where, t["hooks"])
+    if not add and not os.path.exists(p):
+        return p
     data = load(p)
     hooks = data.get("hooks")
     if hooks is not None and not isinstance(hooks, dict):
@@ -117,7 +120,7 @@ def set_notes(agent, add):
     p = os.path.join(where, t["notes"])
     old = C.read(p)
     new = with_block(old, instructions(agent) if add else None)
-    if new != old and (old or new):
+    if new != old and (old or new) and (add or os.path.exists(p)):
         backup(p)
         C.write(p, new)
     return p
@@ -132,7 +135,10 @@ def install(agent):
     if override and C.read(os.path.join(home(agent), override)).strip():
         print(f"  Note: {os.path.join(home(agent), override)} is there and Codex reads it instead of AGENTS.md. Copy the Crewcall section into it: crewcall instructions --agent codex")
     if agent == "codex":
-        print("Codex runs new hooks only after you trust them: start codex, type /hooks and trust the five Crewcall hooks.")
+        print("Codex runs new hooks only after you trust them: start codex, type /hooks and trust the five Crewcall hooks.\n"
+              f"Codex's workspace-write sandbox keeps a session's own commands out of {C.HOME} and off the network, so joining, logging by hand and\n"
+              f"standups ask for approval each time. To allow them, add {C.HOME} to sandbox_workspace_write.writable_roots in config.toml, and\n"
+              "network_access = true for standups. Crewcall doesn't change your sandbox for you. The hooks themselves aren't affected.")
     if not C.load_config():
         print("No company is set up yet. Run /crewcall:setup in Claude Code, or crewcall init --help.")
     print(f"A {name} session joins when you ask it to (\"join the crew\"). Live standups can't wake an idle {name} session: send it any message.")

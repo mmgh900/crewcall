@@ -197,7 +197,7 @@ Outside the folders you chose, the hooks do nothing. Inside them, a session that
 claude plugin uninstall crewcall
 ```
 
-Your company's files stay in `~/.crewcall`. Delete that folder if you don't want them.
+If you installed Crewcall into Codex or Gemini CLI, run `~/.crewcall/crewcall uninstall codex` (or `gemini`) first. Your company's files stay in `~/.crewcall`. Delete that folder if you don't want them.
 
 ## Contributing
 

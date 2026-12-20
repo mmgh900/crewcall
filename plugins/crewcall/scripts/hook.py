@@ -196,6 +196,12 @@ def stop_for_meeting(config, card, st):
                       f"Leave other work until the meeting ends; the hook sends you back to it.")
             if card.get("role") == "hub":
                 idle = [n for n in m["invited"] if n != name and n not in m["participants"] + m["removed"]]
+                people = C.cards()
+                elsewhere = [n for n in idle if (C.find(n, people) or {}).get("agent")]  # Claude Code's messaging can't reach other agents
+                idle = [n for n in idle if n not in elsewhere]
+                if elsewhere:
+                    reason += (f" {', '.join(elsewhere)} run{'s' if len(elsewhere) == 1 else ''} in another coding agent that can't be woken from here: "
+                               f"tell {owner} to send {'it' if len(elsewhere) == 1 else 'each'} any message.")
                 if idle:
                     reason += (f" Before that, wake the invited sessions that haven't come in yet ({', '.join(idle)}): if you have ListAgents and SendMessage, "
                                f"send each one this line: \"{owner}'s standup is live. End your turn and the Crewcall hook brings you in.\" "

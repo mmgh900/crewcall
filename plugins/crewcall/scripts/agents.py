@@ -57,7 +57,7 @@ class Gemini(Claude):
     def write(self, event, said):
         block = [rest[0] for kind, *rest in said if kind == "block"]
         if block:
-            print(json.dumps({"decision": "block", "reason": block[0]}))
+            print(json.dumps({"decision": "deny", "reason": block[0]}))  # Gemini's word for "not done: here is your next prompt"
             return
         text = "\n\n".join(rest[-1] for kind, *rest in said if kind in ("text", "context"))
         if text:

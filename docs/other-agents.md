@@ -29,9 +29,19 @@ This adds five hooks to `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`) and 
 
 Then start `codex`, type `/hooks`, and trust the Crewcall hooks. Codex doesn't run a new hook until you do. The hooks always run `~/.crewcall/crewcall`, which follows Crewcall updates, so you trust them once.
 
+Codex's default sandbox (`workspace-write`) doesn't let a session's own commands write outside the project or use the network. The hooks aren't affected, so the board and the automatic log lines work. Commands the session runs itself are: joining, `crewcall log` and `crewcall post` write to `~/.crewcall`, and the standup commands talk to the room on your computer. Codex asks you to approve each one. To stop that, add this to `~/.codex/config.toml` (with your own home folder):
+
+```toml
+[sandbox_workspace_write]
+writable_roots = ["/Users/you/.crewcall"]
+network_access = true   # only needed for standups
+```
+
+Crewcall doesn't change your sandbox settings for you.
+
 If you keep an `AGENTS.override.md` in your Codex folder, Codex reads it instead of `AGENTS.md`. The install says so; copy the section into it with `crewcall instructions --agent codex`.
 
-From then on a Codex session in your folders works like a Claude Code one. Tell it "join the crew" and the hook gives it the join command. Once it is on the crew, it gets the board when it starts, its long turns are logged from its final message, and its commits and pushes are logged too.
+From then on a Codex session in your folders is treated like a Claude Code one. Tell it "join the crew" and the hook gives it the join command. Once it is on the crew, it gets the board when it starts, its long turns are logged from its final message, and its commits and pushes are logged too.
 
 ## Gemini CLI
 
@@ -75,3 +85,5 @@ Any session can still post a written update to a live standup, whatever agent it
 ```
 
 This removes only Crewcall's hooks and section. Your company's files stay in `~/.crewcall`.
+
+Run it before you uninstall the Claude Code plugin or delete a clone you installed from: the hooks run `~/.crewcall/crewcall`, which points into the plugin. If that is gone first, the hooks do nothing and exit cleanly, but they stay in your agent's settings until you take them out.
