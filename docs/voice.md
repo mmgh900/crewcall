@@ -3,7 +3,7 @@
 You don't have to install anything. Crewcall picks the best it finds and falls back by itself:
 
 1. **Natural voices**, if you installed them.
-2. **Your system's voices.** On a Mac with an English meeting, the built-in `say` command. Everywhere else, your browser reads the lines with the voices of your system.
+2. **Your system's voices.** On a Mac with an English meeting, the built-in `say` command. On Linux with an English meeting, `espeak-ng` if it is installed (`sudo apt install espeak-ng`, or your distribution's package). Everywhere else, your browser reads the lines with the voices of your system.
 3. **Captions**, if your system has no voice for the language.
 
 ## Talking without installing anything
@@ -46,7 +46,7 @@ Set `"language"` in the [config](configuration.md), such as `"German"`. Sessions
 
 **No sound.** Press Join in the room first; browsers stay silent until you click. `crewcall doctor` says which voices a meeting would use.
 
-**Linux has no voices.** The browser uses the system's speech service, usually Speech Dispatcher. Install it from your distribution, then restart the browser.
+**Linux has no voices.** Install `espeak-ng` and start the meeting again; the room uses it for English meetings. Without it, the browser uses the system's speech service, usually Speech Dispatcher. Install that from your distribution, then restart the browser.
 
 **The install stops.** It needs internet access to pypi.org, github.com and huggingface.co. Run it again and it continues.
 

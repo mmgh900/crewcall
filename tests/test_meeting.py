@@ -139,7 +139,7 @@ class Sound(unittest.TestCase):
 
     def test_nothing_is_required(self):
         with mock.patch.object(voices, "installed", lambda: False):
-            for system, english, other in (("linux", voices.Browser, voices.Browser), ("darwin", voices.System, voices.Browser)):
+            for system, english, other in (("linux", voices.Espeak, voices.Browser), ("darwin", voices.System, voices.Browser)):
                 with mock.patch.object(voices.sys, "platform", system), mock.patch.object(voices.shutil, "which", lambda n: "/usr/bin/" + n):
                     self.assertIs(type(voices.pick("auto")), english)
                     self.assertIs(type(voices.pick("natural")), english, "asking for what isn't there falls back")

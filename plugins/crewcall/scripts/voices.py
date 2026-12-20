@@ -77,6 +77,28 @@ class System(Text):
             os.remove(out)
 
 
+class Espeak(System):
+    """espeak-ng on Linux, when it is installed; robotic, but it needs no browser support"""
+    name = "espeak-ng"
+    voices = ["en-us+m3", "en-gb+f3", "en-us+m1", "en-gb+m4", "en-us+f2", "en-gb+m2", "en-us+f4", "en-gb+m7"]
+
+    def start(self, log):
+        pass
+
+    def speak(self, text, voice):
+        fd, out = tempfile.mkstemp(suffix=".wav")
+        os.close(fd)
+        try:
+            # -w writes a whole file, so its header carries the real length
+            subprocess.run(["espeak-ng", "--stdin", "-s", "165", "-w", out] + (["-v", voice] if voice else []),
+                           input=spoken(text) or "…", text=True, check=True, timeout=120, capture_output=True)
+            with open(out, "rb") as fh:
+                wav = fh.read()
+            return wav, seconds(wav)
+        finally:
+            os.remove(out)
+
+
 class Natural(Text):
     name, hears, voices = "natural voices", True, NATURAL
 
@@ -140,8 +162,13 @@ def pick(setting, language="English"):
     return builtin(english and setting != "browser")
 
 
-def builtin(mac=True):
-    return System() if mac and sys.platform == "darwin" and shutil.which("say") else Browser()
+def builtin(english=True):
+    """the computer's own voice: say on a Mac, espeak-ng on Linux when it is on the PATH, else the browser's"""
+    if english and sys.platform == "darwin" and shutil.which("say"):
+        return System()
+    if english and sys.platform.startswith("linux") and shutil.which("espeak-ng"):
+        return Espeak()
+    return Browser()
 
 
 def describe():
